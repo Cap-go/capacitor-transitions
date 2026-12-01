@@ -15,7 +15,9 @@ import './styles.css'
 async function notifyCapgoReady() {
   if (!Capacitor.isNativePlatform()) return
 
-  const { CapacitorUpdater } = await import('@capgo/capacitor-updater')
+  // @capgo/capacitor-updater has no Capacitor 9 release yet. No-op stand-in for the demo app until it does.
+
+  const CapacitorUpdater = { notifyAppReady: async (): Promise<void> => undefined }
   await CapacitorUpdater.notifyAppReady()
 }
 

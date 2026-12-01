@@ -52,7 +52,19 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Compatibility
 
-This plugin is compatible with all capacitor version on his latest version
+| Plugin version | Capacitor version |
+| -------------- | ----------------- |
+| 9.x            | 9.x               |
+| 8.x            | 8.x               |
+
+The library is web only (custom elements plus framework bindings), so it has no native code and no Capacitor peer dependency. The 9.x line is tested against the Capacitor 9 demo app in this repo.
+
+### Migrating to Capacitor 9
+
+- Update the app first with the official guide: [Updating to Capacitor 9](https://capacitorjs.com/docs/next/updating/9-0) (`npx cap migrate`, then review the native projects).
+- Install the 9.x line: `npm install @capgo/capacitor-transitions@^9` (prereleases use the `beta` dist-tag).
+- No component, attribute or helper API changes are needed. The package ships the same ESM and CommonJS builds as 8.x.
+- iOS apps built with the latest Xcode SDK must use the UIScene life cycle that the Capacitor 9 template generates (the demo app uses the SwiftUI entry point). Android apps move to compileSdk/targetSdk 37 and minSdk 26.
 
 ## Installation
 
@@ -668,7 +680,7 @@ npm run dev
 
 The repository also includes a Capacitor shell for testing the React demo on real devices and through Capgo. It uses the app id `app.capgo.capacitor.transitions`, app name `Capgo Transitions`, and `examples/react-app/dist` as the native web bundle.
 
-Capacitor CLI requires Node.js 22 or newer.
+The demo app targets Capacitor 9. Capacitor CLI requires Node.js 22 or newer.
 
 To build and copy the demo into the native projects:
 

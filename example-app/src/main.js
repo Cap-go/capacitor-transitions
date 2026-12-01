@@ -1,6 +1,9 @@
 import './style.css';
 import { Capacitor } from '@capacitor/core';
-import { CapacitorUpdater } from '@capgo/capacitor-updater';
+// @capgo/capacitor-updater has no Capacitor 9 release yet. No-op stand-in for the demo app until it does.
+const CapacitorUpdater = {
+  notifyAppReady: async () => undefined,
+};
 import '@capgo/capacitor-transitions';
 import {
   initCapTransitions,

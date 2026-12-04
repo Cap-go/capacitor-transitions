@@ -599,10 +599,10 @@ controller.registerLifecycle('page-id', {
 
 #### Accessibility options
 
-| Option                 | Type      | Default | Description                                                                                                                                                                                           |
-| ---------------------- | --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `respectReducedMotion` | `boolean` | `true`  | When `prefers-reduced-motion: reduce` matches, push/pop/root slides become a 200ms crossfade. The interactive swipe-back still follows the finger.                                                    |
-| `manageFocus`          | `boolean` | `true`  | When focus was inside the leaving page (or nowhere), move it to the entering page (`tabindex="-1"` is added if missing) and, on back navigation to a cached page, restore the control focused before. |
+| Option                 | Type      | Default | Description                                                                                                                                                                                                                                                             |
+| ---------------------- | --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `respectReducedMotion` | `boolean` | `true`  | When `prefers-reduced-motion: reduce` matches, push/pop/root slides (including View Transitions) become a 200ms crossfade. Set `false` to keep the directional slide, including on the View Transitions path. The interactive swipe-back still follows the finger.      |
+| `manageFocus`          | `boolean` | `true`  | When focus was inside the leaving page (or nowhere), move it to the entering page unless it moved elsewhere during the transition, e.g. to a dialog (`tabindex="-1"` is added if missing) and, on back navigation to a cached page, restore the control focused before. |
 
 ```typescript
 const controller = createTransitionController({ respectReducedMotion: true, manageFocus: true });

@@ -24,6 +24,11 @@ export interface ViewTransitionOptions {
   };
   /** Skip animation */
   skipAnimation?: boolean;
+  /**
+   * Keep the directional animation even when the system prefers reduced motion
+   * (used for `respectReducedMotion: false`). Default: false.
+   */
+  ignoreReducedMotion?: boolean;
 }
 
 /**
@@ -31,7 +36,7 @@ export interface ViewTransitionOptions {
  * Falls back to immediate update if not supported
  */
 export async function runViewTransition(options: ViewTransitionOptions): Promise<void> {
-  const { update, direction = 'forward', skipAnimation = false } = options;
+  const { update, direction = 'forward', skipAnimation = false, ignoreReducedMotion = false } = options;
 
   if (skipAnimation || !supportsViewTransitions()) {
     await update();
@@ -41,6 +46,9 @@ export async function runViewTransition(options: ViewTransitionOptions): Promise
   // Add direction class for CSS targeting
   const root = document.documentElement;
   root.dataset.transitionDirection = direction;
+  if (ignoreReducedMotion) {
+    root.dataset.capFullMotion = '';
+  }
 
   try {
     const transition = (
@@ -52,6 +60,7 @@ export async function runViewTransition(options: ViewTransitionOptions): Promise
     await transition.finished;
   } finally {
     delete root.dataset.transitionDirection;
+    delete root.dataset.capFullMotion;
   }
 }
 
@@ -252,14 +261,14 @@ export const VIEW_TRANSITIONS_CSS = `
   }
 }
 
-/* Reduced motion support */
+/* Reduced motion support (opted out per transition with data-cap-full-motion) */
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root),
-  ::view-transition-old(cap-header),
-  ::view-transition-new(cap-header),
-  ::view-transition-old(cap-content),
-  ::view-transition-new(cap-content) {
+  :root:not([data-cap-full-motion])::view-transition-old(root),
+  :root:not([data-cap-full-motion])::view-transition-new(root),
+  :root:not([data-cap-full-motion])::view-transition-old(cap-header),
+  :root:not([data-cap-full-motion])::view-transition-new(cap-header),
+  :root:not([data-cap-full-motion])::view-transition-old(cap-content),
+  :root:not([data-cap-full-motion])::view-transition-new(cap-content) {
     animation-duration: 0.01ms !important;
   }
 }

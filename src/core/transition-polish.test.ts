@@ -47,6 +47,7 @@ function createMockElement(
     children?: MockElement[];
     querySelectorAll?: (selector: string) => MockElement[];
     finished?: () => Promise<void>;
+    timingDuration?: number;
   } = {},
 ): MockElement {
   const style: MockStyle = {
@@ -84,7 +85,7 @@ function createMockElement(
         cancel: vi.fn(() => deferred.reject(new Error('cancelled'))),
         effect: {
           target: element,
-          getTiming: () => ({ duration: 0 }),
+          getTiming: () => ({ duration: options.timingDuration ?? 0 }),
           updateTiming: vi.fn(),
         },
         finished: deferred.promise,
@@ -359,5 +360,217 @@ describe('swipe-back release', () => {
     ).finishSwipeGestureBack.call(outlet, false, 240);
 
     expect(endInteractiveBack).toHaveBeenCalledWith(false, 240, true);
+  });
+});
+
+describe('review follow-ups', () => {
+  it('clears hints on toolbar items of a push interrupted by setRoot', async () => {
+    const doc = createMockDocument();
+    const toolbarItem = createMockElement(doc);
+    const header = createMockElement(doc, {
+      children: [toolbarItem],
+      querySelectorAll: (selector) => (selector.includes('toolbar') ? [toolbarItem] : []),
+    });
+    const controller = createTransitionController({ platform: 'ios' });
+    await controller.setRoot(createMockElement(doc) as unknown as HTMLElement, { duration: 0 });
+
+    const pushAnimation = createDeferred();
+    const pageB = createMockElement(doc, {
+      children: [header],
+      finished: () => pushAnimation.promise,
+      querySelectorAll: (selector) =>
+        selector.includes('[data-cap-header]') && !selector.includes('footer') ? [header] : [],
+    });
+    const push = controller.push(pageB as unknown as HTMLElement, { duration: 100 });
+    await vi.waitFor(() => expect(toolbarItem.animate).toHaveBeenCalled());
+    expect(toolbarItem.style.willChange).toBe('transform, opacity');
+
+    pushAnimation.resolve();
+    await controller.setRoot(createMockElement(doc) as unknown as HTMLElement, { duration: 10 });
+    await push;
+
+    expect(toolbarItem.style.willChange).toBeUndefined();
+  });
+
+  it('does not reset a newer navigation when a cancelled swipe finishes springing back', async () => {
+    const doc = createMockDocument();
+    let finished: () => Promise<void> = () => Promise.resolve();
+    const controller = createTransitionController({ platform: 'ios' });
+    const pageA = createMockElement(doc, { finished: () => finished(), timingDuration: 540 });
+    const pageB = createMockElement(doc, { finished: () => finished(), timingDuration: 540 });
+    await controller.setRoot(pageA as unknown as HTMLElement, { duration: 0 });
+    await controller.push(pageB as unknown as HTMLElement, { duration: 0 });
+
+    // The spring-back never finishes on its own; only the interrupting push cancels it.
+    const springBack = createDeferred();
+    finished = () => springBack.promise;
+    expect(controller.beginInteractiveBack()).toBe(true);
+    controller.stepInteractiveBack(0.3);
+    const cancel = controller.endInteractiveBack(false, 200, true);
+
+    const pushAnimation = createDeferred();
+    finished = () => pushAnimation.promise;
+    const pageC = createMockElement(doc, { finished: () => pushAnimation.promise });
+    const push = controller.push(pageC as unknown as HTMLElement, { duration: 100 });
+    await cancel;
+
+    // The push still owns the controller and page B (its leaving page).
+    expect(controller.animating).toBe(true);
+    expect(pageB.style.position).toBe('absolute');
+    expect(pageB.style.display).not.toBe('none');
+    // Page A was only revealed by the swipe, so it is hidden again.
+    expect(pageA.style.display).toBe('none');
+
+    pushAnimation.resolve();
+    await push;
+    expect(controller.animating).toBe(false);
+    expect(pageB.style.display).toBe('none');
+  });
+
+  it('makes a superseded entering page interactive again when it is still the current page', async () => {
+    const doc = createMockDocument();
+    const controller = createTransitionController({ platform: 'ios' });
+    const page = createMockElement(doc);
+    await controller.setRoot(page as unknown as HTMLElement, { duration: 0 });
+    page.style.position = 'absolute';
+    page.style.pointerEvents = 'none';
+
+    (
+      controller as unknown as {
+        releaseSupersededTransition: (entering: unknown, leaving: unknown, animations: Animation[]) => void;
+      }
+    ).releaseSupersededTransition(controller.stack[0], undefined, []);
+
+    expect(page.style.position).toBe('relative');
+    expect(page.style.pointerEvents).toBeUndefined();
+    expect(page.style.display).toBe('');
+  });
+
+  it('restores text selection when gesture listeners are removed mid-drag', async () => {
+    class TestHTMLElement {
+      ownerDocument = { defaultView: { cancelAnimationFrame: vi.fn() } };
+      style: Record<string, unknown> = {};
+      addEventListener = vi.fn();
+      removeEventListener = vi.fn();
+    }
+    vi.resetModules();
+    vi.stubGlobal('HTMLElement', TestHTMLElement);
+    vi.stubGlobal('customElements', { define: vi.fn(), get: vi.fn(() => true) });
+    const { CapRouterOutlet } = await import('../components/cap-router-outlet');
+    const outlet = new CapRouterOutlet() as unknown as {
+      style: Record<string, unknown>;
+      controller: { cancelInteractiveBack: ReturnType<typeof vi.fn> };
+      swipeGestureListenersActive: boolean;
+      swipeGestureSavedUserSelect: string | null;
+      swipeGesturePointer: unknown;
+      removeSwipeGestureListeners: () => void;
+    };
+    outlet.controller = { cancelInteractiveBack: vi.fn() };
+    outlet.swipeGestureListenersActive = true;
+    outlet.swipeGestureSavedUserSelect = 'text';
+    outlet.style.userSelect = 'none';
+    outlet.swipeGesturePointer = { pointerId: 1, transitionStarted: true };
+
+    outlet.removeSwipeGestureListeners();
+
+    expect(outlet.style.userSelect).toBe('text');
+    expect(outlet.swipeGestureSavedUserSelect).toBeNull();
+    expect(outlet.controller.cancelInteractiveBack).toHaveBeenCalled();
+  });
+
+  it('keeps focus that moved outside both pages during the transition', async () => {
+    const doc = createMockDocument();
+    const button = createMockElement(doc);
+    const dialogButton = createMockElement(doc);
+    const controller = createTransitionController({ platform: 'ios' });
+    await controller.setRoot(createMockElement(doc, { children: [button] }) as unknown as HTMLElement, {
+      duration: 0,
+    });
+
+    doc.activeElement = button;
+    const details = createMockElement(doc);
+    await controller.push(details as unknown as HTMLElement, {
+      duration: 0,
+      onStart: () => {
+        doc.activeElement = dialogButton;
+      },
+    });
+
+    expect(details.focus).not.toHaveBeenCalled();
+    expect(doc.activeElement).toBe(dialogButton);
+  });
+
+  it('moves focus even when onWillLeave detaches the focused element', async () => {
+    const doc = createMockDocument();
+    const button = createMockElement(doc);
+    const children = [button];
+    const home = createMockElement(doc, { children });
+    const controller = createTransitionController({ platform: 'ios' });
+    await controller.setRoot(home as unknown as HTMLElement, { duration: 0 });
+    controller.registerLifecycle(controller.stack[0].id, {
+      onWillLeave: () => {
+        children.length = 0;
+        doc.activeElement = doc.body;
+      },
+    });
+
+    doc.activeElement = button;
+    const details = createMockElement(doc);
+    await controller.push(details as unknown as HTMLElement, { duration: 0 });
+
+    expect(details.focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  describe('View Transitions with reduced motion', () => {
+    function stubViewTransitions() {
+      const documentElement = { dataset: {} as Record<string, string>, dir: 'ltr' };
+      const seenDatasets: Record<string, string>[] = [];
+      const startViewTransition = vi.fn((callback: () => Promise<void>) => {
+        seenDatasets.push({ ...documentElement.dataset });
+        return { finished: callback() };
+      });
+      vi.stubGlobal('document', {
+        documentElement,
+        startViewTransition,
+        getElementById: () => ({}),
+      });
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn(() => ({ matches: true })),
+      );
+      return { startViewTransition, seenDatasets };
+    }
+
+    it('uses the reduced-motion crossfade instead of the View Transition slide', async () => {
+      const { startViewTransition } = stubViewTransitions();
+      const doc = createMockDocument();
+      const controller = createTransitionController({ platform: 'ios', useViewTransitions: true });
+      await controller.setRoot(createMockElement(doc) as unknown as HTMLElement, { duration: 0 });
+      startViewTransition.mockClear();
+
+      const next = createMockElement(doc);
+      await controller.push(next as unknown as HTMLElement);
+
+      expect(startViewTransition).not.toHaveBeenCalled();
+      expect(next.animate.mock.calls[0][0]).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    });
+
+    it('keeps the directional View Transition when respectReducedMotion is false', async () => {
+      const { startViewTransition, seenDatasets } = stubViewTransitions();
+      const doc = createMockDocument();
+      const controller = createTransitionController({
+        platform: 'ios',
+        useViewTransitions: true,
+        respectReducedMotion: false,
+      });
+      await controller.setRoot(createMockElement(doc) as unknown as HTMLElement, { duration: 0 });
+      startViewTransition.mockClear();
+      seenDatasets.length = 0;
+
+      await controller.push(createMockElement(doc) as unknown as HTMLElement);
+
+      expect(startViewTransition).toHaveBeenCalledTimes(1);
+      expect(seenDatasets[0]).toMatchObject({ transitionDirection: 'forward', capFullMotion: '' });
+    });
   });
 });

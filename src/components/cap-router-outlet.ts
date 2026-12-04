@@ -139,6 +139,7 @@ export class CapRouterOutlet extends HTMLElement {
     this.observer?.disconnect();
     this.ownerDocument.defaultView?.removeEventListener('popstate', this.handleHistoryPopState);
     this.removeSwipeGestureListeners();
+    this.restoreSwipeGestureSelection();
     this.controller.clear();
     this.swipeBackDepth = 0;
     this.lastNavigationHref = null;
@@ -513,6 +514,7 @@ export class CapRouterOutlet extends HTMLElement {
     if (this.swipeGesturePointer?.transitionStarted) {
       this.controller.cancelInteractiveBack();
     }
+    this.restoreSwipeGestureSelection();
     this.swipeGesturePointer = null;
   }
 

@@ -26,6 +26,14 @@ export interface CapRouterOutletOptions extends TransitionGlobalConfig {
   swipeGesture?: SwipeGestureOption;
 }
 
+interface SavedStyleDeclaration {
+  property: string;
+  value: string;
+  priority: string;
+}
+
+const SWIPE_SELECTION_PROPERTIES = ['user-select', '-webkit-user-select'];
+
 interface SwipeGesturePointerState {
   pointerId: number;
   startX: number;
@@ -54,7 +62,7 @@ export class CapRouterOutlet extends HTMLElement {
   private swipeGestureFrame = 0;
   private swipeGesturePendingStep: number | null = null;
   private swipeGestureListenersActive = false;
-  private swipeGestureSavedUserSelect: string | null = null;
+  private swipeGestureSavedUserSelect: SavedStyleDeclaration[] | null = null;
   private skipNextHistoryBackTransition = false;
   private swipeBackDepth = 0;
   private lastNavigationHref: string | null = null;
@@ -955,25 +963,36 @@ export class CapRouterOutlet extends HTMLElement {
    * Dragging the page must not select the text under the finger or mouse.
    */
   private suppressSwipeGestureSelection(): void {
-    if (this.swipeGestureSavedUserSelect !== null || !this.style) {
+    if (this.swipeGestureSavedUserSelect !== null || typeof this.style?.setProperty !== 'function') {
       return;
     }
 
-    this.swipeGestureSavedUserSelect = this.style.userSelect ?? '';
-    this.style.userSelect = 'none';
-    this.style.setProperty?.('-webkit-user-select', 'none');
+    // Save each declaration with its priority so `!important` inline styles survive the drag.
+    this.swipeGestureSavedUserSelect = SWIPE_SELECTION_PROPERTIES.map((property) => ({
+      property,
+      value: this.style.getPropertyValue(property),
+      priority: this.style.getPropertyPriority(property),
+    }));
+    for (const property of SWIPE_SELECTION_PROPERTIES) {
+      this.style.setProperty(property, 'none', 'important');
+    }
     this.ownerDocument.defaultView?.getSelection?.()?.removeAllRanges();
   }
 
   private restoreSwipeGestureSelection(): void {
-    if (this.swipeGestureSavedUserSelect === null) {
+    const saved = this.swipeGestureSavedUserSelect;
+    if (saved === null) {
       return;
     }
 
-    const previous = this.swipeGestureSavedUserSelect;
     this.swipeGestureSavedUserSelect = null;
-    this.style.userSelect = previous;
-    this.style.setProperty?.('-webkit-user-select', previous);
+    for (const { property, value, priority } of saved) {
+      if (value) {
+        this.style.setProperty(property, value, priority);
+      } else {
+        this.style.removeProperty(property);
+      }
+    }
   }
 
   private cancelSwipeGesture(pointerId: number): void {

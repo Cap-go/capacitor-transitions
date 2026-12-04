@@ -446,10 +446,19 @@ describe('review follow-ups', () => {
     expect(page.style.display).toBe('');
   });
 
-  it('restores text selection when gesture listeners are removed mid-drag', async () => {
+  it('restores text selection, with its priority, when gesture listeners are removed mid-drag', async () => {
+    function createStyle() {
+      const declarations = new Map<string, { value: string; priority: string }>();
+      return {
+        getPropertyValue: (name: string) => declarations.get(name)?.value ?? '',
+        getPropertyPriority: (name: string) => declarations.get(name)?.priority ?? '',
+        setProperty: (name: string, value: string, priority = '') => declarations.set(name, { value, priority }),
+        removeProperty: (name: string) => declarations.delete(name),
+      };
+    }
     class TestHTMLElement {
-      ownerDocument = { defaultView: { cancelAnimationFrame: vi.fn() } };
-      style: Record<string, unknown> = {};
+      ownerDocument = { defaultView: { cancelAnimationFrame: vi.fn(), getSelection: () => null } };
+      style = createStyle();
       addEventListener = vi.fn();
       removeEventListener = vi.fn();
     }
@@ -458,23 +467,26 @@ describe('review follow-ups', () => {
     vi.stubGlobal('customElements', { define: vi.fn(), get: vi.fn(() => true) });
     const { CapRouterOutlet } = await import('../components/cap-router-outlet');
     const outlet = new CapRouterOutlet() as unknown as {
-      style: Record<string, unknown>;
+      style: ReturnType<typeof createStyle>;
       controller: { cancelInteractiveBack: ReturnType<typeof vi.fn> };
       swipeGestureListenersActive: boolean;
-      swipeGestureSavedUserSelect: string | null;
       swipeGesturePointer: unknown;
+      suppressSwipeGestureSelection: () => void;
       removeSwipeGestureListeners: () => void;
     };
+    outlet.style.setProperty('user-select', 'text', 'important');
     outlet.controller = { cancelInteractiveBack: vi.fn() };
     outlet.swipeGestureListenersActive = true;
-    outlet.swipeGestureSavedUserSelect = 'text';
-    outlet.style.userSelect = 'none';
     outlet.swipeGesturePointer = { pointerId: 1, transitionStarted: true };
+
+    outlet.suppressSwipeGestureSelection();
+    expect(outlet.style.getPropertyValue('user-select')).toBe('none');
 
     outlet.removeSwipeGestureListeners();
 
-    expect(outlet.style.userSelect).toBe('text');
-    expect(outlet.swipeGestureSavedUserSelect).toBeNull();
+    expect(outlet.style.getPropertyValue('user-select')).toBe('text');
+    expect(outlet.style.getPropertyPriority('user-select')).toBe('important');
+    expect(outlet.style.getPropertyValue('-webkit-user-select')).toBe('');
     expect(outlet.controller.cancelInteractiveBack).toHaveBeenCalled();
   });
 

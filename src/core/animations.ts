@@ -23,6 +23,12 @@ export const ANDROID_DURATION = 280;
 /** Default Android back transition duration */
 export const ANDROID_BACK_DURATION = 200;
 
+/** Crossfade duration used instead of a slide when the user prefers reduced motion */
+export const REDUCED_MOTION_DURATION = 200;
+
+/** Strong ease-out used for the reduced-motion crossfade */
+export const REDUCED_MOTION_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
+
 const IOS_OFF_OPACITY = 0.8;
 const IOS_CENTER = '0%';
 const IOS_OFF_RIGHT = '99.5%';
@@ -506,6 +512,58 @@ export function createAndroidTransition(options: TransitionAnimationOptions): An
   }
 
   return animations;
+}
+
+/**
+ * Reduced-motion transition: a short crossfade instead of a slide.
+ * Used when the user enables "Reduce Motion" (prefers-reduced-motion: reduce),
+ * so navigation still gets visual feedback without large movement.
+ */
+export function createReducedMotionTransition(options: TransitionAnimationOptions): Animation[] {
+  const { enteringEl, leavingEl } = options;
+  const duration = Math.min(options.duration, REDUCED_MOTION_DURATION);
+  const animations: Animation[] = [];
+
+  // The entering page always sits on top so it fades in over the previous page in both directions.
+  preparePageLayer(enteringEl, '101');
+  animations.push(createAnimation(enteringEl, [{ opacity: 0 }, { opacity: 1 }], duration, REDUCED_MOTION_EASING));
+
+  if (leavingEl) {
+    preparePageLayer(leavingEl, '100');
+    animations.push(createAnimation(leavingEl, [{ opacity: 1 }, { opacity: 0 }], duration, REDUCED_MOTION_EASING));
+  }
+
+  return animations;
+}
+
+/**
+ * Whether the user asked the system to reduce motion.
+ */
+export function prefersReducedMotion(): boolean {
+  if (typeof globalThis.matchMedia !== 'function') {
+    return false;
+  }
+
+  try {
+    return globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Remove compositor hints that were only added for the duration of a transition.
+ * Leaving `will-change` behind keeps every animated toolbar item, header, footer
+ * and content element on its own layer forever, which wastes GPU memory.
+ */
+export function clearAnimationTargetStyles(animations: Animation[]): void {
+  for (const animation of animations) {
+    const target = (animation.effect as KeyframeEffect | null | undefined)?.target as HTMLElement | null | undefined;
+    if (!target?.style || typeof target.style.removeProperty !== 'function') continue;
+
+    target.style.removeProperty('will-change');
+    target.style.removeProperty('backface-visibility');
+  }
 }
 
 /**

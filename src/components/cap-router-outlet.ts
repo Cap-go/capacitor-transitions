@@ -36,6 +36,8 @@ interface SwipeGesturePointerState {
   startTime: number;
   dragging: boolean;
   transitionStarted: boolean;
+  /** Recent pointer positions used to measure the release velocity. */
+  samples?: { x: number; time: number }[];
 }
 
 /**
@@ -52,6 +54,7 @@ export class CapRouterOutlet extends HTMLElement {
   private swipeGestureFrame = 0;
   private swipeGesturePendingStep: number | null = null;
   private swipeGestureListenersActive = false;
+  private swipeGestureSavedUserSelect: string | null = null;
   private skipNextHistoryBackTransition = false;
   private swipeBackDepth = 0;
   private lastNavigationHref: string | null = null;
@@ -62,6 +65,11 @@ export class CapRouterOutlet extends HTMLElement {
   private readonly swipeGestureEdgeWidth = 50;
   private readonly swipeGestureThreshold = 10;
   private readonly swipeGestureMinimumVelocity = 0.2;
+  /** Only the last ~100ms of movement decide the release velocity, like a native pan gesture. */
+  private readonly swipeGestureVelocityWindow = 100;
+  /** Slowest settle speed (px/ms) so a still release does not crawl or snap. */
+  private readonly swipeGestureMinimumReleaseSpeed = 0.5;
+  private readonly swipeGestureMaximumReleaseDuration = 540;
   private readonly handleHistoryPopState = (): void => {
     const currentPosition = this.getCurrentNavigationPosition();
 
@@ -486,6 +494,7 @@ export class CapRouterOutlet extends HTMLElement {
     this.addEventListener('pointermove', this.handleSwipeGesturePointerMove, { passive: false });
     this.addEventListener('pointerup', this.handleSwipeGesturePointerEnd);
     this.addEventListener('pointercancel', this.handleSwipeGesturePointerCancel);
+    this.addEventListener('lostpointercapture', this.handleSwipeGesturePointerCancel);
     this.swipeGestureListenersActive = true;
   }
 
@@ -498,6 +507,7 @@ export class CapRouterOutlet extends HTMLElement {
     this.removeEventListener('pointermove', this.handleSwipeGesturePointerMove);
     this.removeEventListener('pointerup', this.handleSwipeGesturePointerEnd);
     this.removeEventListener('pointercancel', this.handleSwipeGesturePointerCancel);
+    this.removeEventListener('lostpointercapture', this.handleSwipeGesturePointerCancel);
     this.swipeGestureListenersActive = false;
     this.clearQueuedSwipeGestureStep();
     if (this.swipeGesturePointer?.transitionStarted) {
@@ -766,6 +776,7 @@ export class CapRouterOutlet extends HTMLElement {
     }
 
     const width = Math.max(this.getBoundingClientRect().width, 1);
+    const startTime = performance.now();
 
     this.swipeGesturePointer = {
       pointerId: event.pointerId,
@@ -774,9 +785,10 @@ export class CapRouterOutlet extends HTMLElement {
       currentX: event.clientX,
       currentY: event.clientY,
       width,
-      startTime: performance.now(),
+      startTime,
       dragging: false,
       transitionStarted: false,
+      samples: [{ x: event.clientX, time: startTime }],
     };
 
     try {
@@ -794,6 +806,7 @@ export class CapRouterOutlet extends HTMLElement {
 
     pointer.currentX = event.clientX;
     pointer.currentY = event.clientY;
+    this.recordSwipeGestureSample(pointer, performance.now());
 
     const deltaX = this.getSwipeGestureDeltaX(pointer);
     const deltaY = pointer.currentY - pointer.startY;
@@ -819,6 +832,7 @@ export class CapRouterOutlet extends HTMLElement {
       }
 
       pointer.dragging = true;
+      this.suppressSwipeGestureSelection();
       pointer.transitionStarted = this.controller.beginInteractiveBack({ direction: 'back' });
       transitionStartedOnThisMove = pointer.transitionStarted;
 
@@ -852,12 +866,13 @@ export class CapRouterOutlet extends HTMLElement {
 
     pointer.currentX = event.clientX;
     pointer.currentY = event.clientY;
+    const now = performance.now();
+    this.recordSwipeGestureSample(pointer, now);
 
     const deltaX = this.getSwipeGestureDeltaX(pointer);
-    const elapsed = Math.max(performance.now() - pointer.startTime, 1);
-    const velocityX = deltaX / elapsed;
+    const velocityX = this.getSwipeGestureReleaseVelocity(pointer, now);
     const width = pointer.width;
-    const step = deltaX / width;
+    const step = Math.max(0, Math.min(deltaX / width, 1));
     const shouldCommit =
       pointer.dragging &&
       pointer.transitionStarted &&
@@ -865,8 +880,11 @@ export class CapRouterOutlet extends HTMLElement {
       (velocityX > this.swipeGestureMinimumVelocity || deltaX > width / 2);
     const missing = shouldCommit ? 1 - step : step;
     const missingDistance = Math.max(missing, 0) * width;
+    // Settle at the finger's release speed so the page keeps its momentum, both when
+    // completing and when springing back. A still release falls back to a minimum speed.
+    const releaseSpeed = Math.max(Math.abs(velocityX), this.swipeGestureMinimumReleaseSpeed);
     const releaseDuration =
-      missingDistance > 5 && Math.abs(velocityX) > 0 ? Math.min(missingDistance / Math.abs(velocityX), 540) : 0;
+      missingDistance > 5 ? Math.min(missingDistance / releaseSpeed, this.swipeGestureMaximumReleaseDuration) : 0;
 
     if (pointer.transitionStarted) {
       this.flushQueuedSwipeGestureStep();
@@ -882,6 +900,34 @@ export class CapRouterOutlet extends HTMLElement {
   private handleSwipeGesturePointerCancel = (event: PointerEvent): void => {
     this.cancelSwipeGesture(event.pointerId);
   };
+
+  private recordSwipeGestureSample(pointer: SwipeGesturePointerState, time: number): void {
+    const samples = (pointer.samples ??= []);
+    samples.push({ x: pointer.currentX, time });
+
+    // Keep one sample older than the window so the velocity always spans it.
+    while (samples.length > 2 && time - samples[1].time > this.swipeGestureVelocityWindow) {
+      samples.shift();
+    }
+  }
+
+  /**
+   * Velocity (px/ms, positive towards "back") over the last ~100ms of movement.
+   * Averaging over the whole gesture would let a drag that was flicked back still
+   * complete, and would make a slow drag followed by a quick flick feel unresponsive.
+   */
+  private getSwipeGestureReleaseVelocity(pointer: SwipeGesturePointerState, now: number): number {
+    const samples = pointer.samples ?? [];
+    // Samples before the release point; if the finger rested longer than the window, the
+    // last movement is the origin, which correctly yields a near-zero velocity.
+    const previous = samples.filter((sample) => now - sample.time >= 1);
+    const origin = previous.find((sample) => now - sample.time <= this.swipeGestureVelocityWindow) ??
+      previous[previous.length - 1] ?? { x: pointer.startX, time: pointer.startTime };
+    const elapsed = Math.max(now - origin.time, 1);
+    const velocity = (pointer.currentX - origin.x) / elapsed;
+
+    return this.isRTL() ? -velocity : velocity;
+  }
 
   private cancelSwipeGesturePointer(pointerId: number): void {
     this.clearQueuedSwipeGestureStep();
@@ -899,7 +945,33 @@ export class CapRouterOutlet extends HTMLElement {
       // Ignore missing pointer capture.
     }
 
+    this.restoreSwipeGestureSelection();
     this.swipeGesturePointer = null;
+  }
+
+  /**
+   * Dragging the page must not select the text under the finger or mouse.
+   */
+  private suppressSwipeGestureSelection(): void {
+    if (this.swipeGestureSavedUserSelect !== null || !this.style) {
+      return;
+    }
+
+    this.swipeGestureSavedUserSelect = this.style.userSelect ?? '';
+    this.style.userSelect = 'none';
+    this.style.setProperty?.('-webkit-user-select', 'none');
+    this.ownerDocument.defaultView?.getSelection?.()?.removeAllRanges();
+  }
+
+  private restoreSwipeGestureSelection(): void {
+    if (this.swipeGestureSavedUserSelect === null) {
+      return;
+    }
+
+    const previous = this.swipeGestureSavedUserSelect;
+    this.swipeGestureSavedUserSelect = null;
+    this.style.userSelect = previous;
+    this.style.setProperty?.('-webkit-user-select', previous);
   }
 
   private cancelSwipeGesture(pointerId: number): void {
@@ -959,10 +1031,12 @@ export class CapRouterOutlet extends HTMLElement {
   }
 
   private async finishSwipeGestureBack(shouldComplete: boolean, releaseDuration: number): Promise<void> {
-    const canComplete = shouldComplete && this.getSwipeBackDestination() !== null;
+    const hasDestination = this.getSwipeBackDestination() !== null;
+    const canComplete = shouldComplete && hasDestination;
     const shouldUseHistory = canComplete && typeof window !== 'undefined' && window.history.length > 1;
 
-    await this.controller.endInteractiveBack(canComplete, canComplete ? releaseDuration : 0, !shouldUseHistory);
+    // A cancelled swipe springs back to the current page instead of jumping there.
+    await this.controller.endInteractiveBack(canComplete, hasDestination ? releaseDuration : 0, !shouldUseHistory);
 
     if (!canComplete) {
       return;

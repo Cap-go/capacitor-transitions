@@ -40,11 +40,11 @@ export class CapContent extends HTMLElement {
     }
 
     // Track scroll position
-    this.addEventListener('scroll', this.handleScroll.bind(this), { passive: true });
+    this.addEventListener('scroll', this.handleScroll, { passive: true });
   }
 
   disconnectedCallback(): void {
-    this.removeEventListener('scroll', this.handleScroll.bind(this));
+    this.removeEventListener('scroll', this.handleScroll);
   }
 
   attributeChangedCallback(name: string, _oldValue: string, newValue: string): void {
@@ -65,7 +65,7 @@ export class CapContent extends HTMLElement {
   /**
    * Handle scroll events
    */
-  private handleScroll() {
+  private handleScroll = (): void => {
     this._scrollPosition = {
       x: this.scrollLeft,
       y: this.scrollTop,
@@ -78,7 +78,7 @@ export class CapContent extends HTMLElement {
         detail: this._scrollPosition,
       }),
     );
-  }
+  };
 
   /**
    * Get current scroll position

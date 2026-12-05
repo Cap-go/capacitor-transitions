@@ -785,7 +785,7 @@ export class CapRouterOutlet extends HTMLElement {
       return;
     }
 
-    const width = Math.max(this.getBoundingClientRect().width, 1);
+    const width = this.measureSwipeGestureWidth(1);
     const startTime = performance.now();
 
     this.swipeGesturePointer = {
@@ -816,6 +816,7 @@ export class CapRouterOutlet extends HTMLElement {
 
     pointer.currentX = event.clientX;
     pointer.currentY = event.clientY;
+    pointer.width = this.measureSwipeGestureWidth(pointer.width);
     this.recordSwipeGestureSample(pointer, performance.now());
 
     const deltaX = this.getSwipeGestureDeltaX(pointer);
@@ -876,6 +877,7 @@ export class CapRouterOutlet extends HTMLElement {
 
     pointer.currentX = event.clientX;
     pointer.currentY = event.clientY;
+    pointer.width = this.measureSwipeGestureWidth(pointer.width);
     const now = performance.now();
     this.recordSwipeGestureSample(pointer, now);
 
@@ -910,6 +912,16 @@ export class CapRouterOutlet extends HTMLElement {
   private handleSwipeGesturePointerCancel = (event: PointerEvent): void => {
     this.cancelSwipeGesture(event.pointerId);
   };
+
+  /**
+   * Current outlet width for the swipe progress. Measured on every move instead of once
+   * at pointerdown, so a fold, unfold, rotation or split-screen resize during the drag
+   * keeps the progress and the halfway threshold in step with the resized page.
+   */
+  private measureSwipeGestureWidth(fallback: number): number {
+    const width = typeof this.getBoundingClientRect === 'function' ? this.getBoundingClientRect().width : 0;
+    return Math.max(width > 0 ? width : fallback, 1);
+  }
 
   private recordSwipeGestureSample(pointer: SwipeGesturePointerState, time: number): void {
     const samples = (pointer.samples ??= []);

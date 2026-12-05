@@ -344,6 +344,25 @@ describe('swipe-back release', () => {
     vi.restoreAllMocks();
   });
 
+  it('measures the halfway threshold against the outlet width after a fold or resize mid-drag', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(2000);
+    const outlet = (await createOutlet()) as Awaited<ReturnType<typeof createOutlet>> & {
+      getBoundingClientRect: () => { width: number };
+    };
+    // The drag started on a 400px cover screen; the device was unfolded to 800px before release.
+    outlet.getBoundingClientRect = () => ({ width: 800 });
+    outlet.swipeGesturePointer = pointerState([
+      { x: 0, time: 0 },
+      { x: 300, time: 1000 },
+    ]);
+
+    outlet.handleSwipeGesturePointerEnd({ pointerId: 1, clientX: 300, clientY: 0 } as PointerEvent);
+
+    // 300px is past half of the stale 400px width but not of the real 800px width.
+    expect(outlet.finishSwipeGestureBack.mock.calls[0][0]).toBe(false);
+    vi.restoreAllMocks();
+  });
+
   it('passes the release duration to the controller when a swipe is cancelled', async () => {
     const outlet = (await createOutlet()) as unknown as {
       controller: { stack: unknown[]; endInteractiveBack: ReturnType<typeof vi.fn> };

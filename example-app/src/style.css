@@ -38,6 +38,13 @@ body {
   --log-fg: #e2e8f0;
   --btn-secondary-bg: #e2e8f0;
   --shadow: 0 18px 40px rgba(15, 23, 42, 0.12);
+
+  /* Device safe areas: notch, Dynamic Island, punch-hole and fold cover cameras, home indicator. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --content-max-width: 720px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -63,8 +70,8 @@ body {
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  max-width: 720px;
-  margin: 0 auto;
+  /* Full width so the swipe-back edge is the screen edge, also on wide unfolded screens. */
+  width: 100%;
   background: var(--app-bg);
 }
 
@@ -72,8 +79,7 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.65rem 1rem;
-  padding-top: max(0.65rem, env(safe-area-inset-top));
+  padding: max(0.65rem, var(--safe-top)) max(1rem, var(--safe-right)) 0.65rem max(1rem, var(--safe-left));
   background: linear-gradient(120deg, rgba(34, 211, 238, 0.15), rgba(99, 102, 241, 0.18));
   border-bottom: 1px solid var(--toolbar-border);
 }
@@ -116,7 +122,7 @@ cap-page {
   justify-content: center;
   position: relative;
   min-height: 52px;
-  padding: 0.5rem 1rem;
+  padding: 0.5rem max(1rem, var(--safe-right)) 0.5rem max(1rem, var(--safe-left));
   background: var(--toolbar-bg);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--toolbar-border);
@@ -135,7 +141,7 @@ cap-page {
 
 .back-button {
   position: absolute;
-  left: 0.25rem;
+  left: max(0.25rem, var(--safe-left));
   border: none;
   background: transparent;
   color: var(--accent);
@@ -147,8 +153,10 @@ cap-page {
 }
 
 .page-inner {
-  padding: 1rem;
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: calc(var(--content-max-width) + var(--safe-left) + var(--safe-right));
+  margin: 0 auto;
+  padding: 1rem max(1rem, var(--safe-right)) max(1rem, var(--safe-bottom)) max(1rem, var(--safe-left));
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -350,8 +358,7 @@ cap-page {
 .tab-bar {
   display: flex;
   justify-content: space-around;
-  padding: 0.5rem 0;
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding: 0.5rem var(--safe-right) max(0.5rem, var(--safe-bottom)) var(--safe-left);
   background: var(--toolbar-bg);
   border-top: 1px solid var(--toolbar-border);
   font-size: 0.7rem;

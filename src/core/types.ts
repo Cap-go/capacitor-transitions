@@ -79,6 +79,18 @@ export interface TransitionGlobalConfig {
   useViewTransitions?: boolean;
   /** Custom platform detection function */
   detectPlatform?: () => ResolvedPlatform;
+  /**
+   * Replace slide transitions with a short crossfade when the user enables
+   * "Reduce Motion" (prefers-reduced-motion: reduce). Interactive swipe-back
+   * still follows the finger. (default: true)
+   */
+  respectReducedMotion?: boolean;
+  /**
+   * Move keyboard/screen-reader focus into the entering page when focus was in the
+   * leaving page (or nowhere), and restore it to the element that was focused when
+   * navigating back to a cached page. (default: true)
+   */
+  manageFocus?: boolean;
 }
 
 /** State of a page in the navigation stack */

@@ -49,6 +49,8 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 - **Page Caching** - Keep pages in DOM for instant back navigation
 - **Ionic-style iOS Swipe Back** - Optional edge gesture with Capacitor native iOS auto-enable
 - **Lifecycle Hooks** - willEnter, didEnter, willLeave, didLeave events
+- **Reduced Motion** - Slides become a short crossfade when the user enables "Reduce Motion"
+- **Focus Management** - Focus moves into the new page and returns to the triggering control on back
 
 ## Compatibility
 
@@ -593,6 +595,17 @@ controller.registerLifecycle('page-id', {
   onWillLeave: (event) => console.log('Will leave', event),
   onDidLeave: (event) => console.log('Did leave', event),
 });
+```
+
+#### Accessibility options
+
+| Option                 | Type      | Default | Description                                                                                                                                                                                                                                                             |
+| ---------------------- | --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `respectReducedMotion` | `boolean` | `true`  | When `prefers-reduced-motion: reduce` matches, push/pop/root slides (including View Transitions) become a 200ms crossfade. Set `false` to keep the directional slide, including on the View Transitions path. The interactive swipe-back still follows the finger.      |
+| `manageFocus`          | `boolean` | `true`  | When focus was inside the leaving page (or nowhere), move it to the entering page unless it moved elsewhere during the transition, e.g. to a dialog (`tabindex="-1"` is added if missing) and, on back navigation to a cached page, restore the control focused before. |
+
+```typescript
+const controller = createTransitionController({ respectReducedMotion: true, manageFocus: true });
 ```
 
 ## Browser Support

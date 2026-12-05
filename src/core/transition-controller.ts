@@ -5,6 +5,9 @@
 
 import {
   createTransition,
+  createReducedMotionTransition,
+  prefersReducedMotion,
+  clearAnimationTargetStyles,
   waitForAnimations,
   cancelAnimations,
   getDefaultDuration,
@@ -38,6 +41,8 @@ const DEFAULT_CONFIG: Required<TransitionGlobalConfig> = {
   easing: '', // Will use platform default
   useViewTransitions: false,
   detectPlatform,
+  respectReducedMotion: true,
+  manageFocus: true,
 };
 
 const IOS_RELEASE_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
@@ -50,6 +55,14 @@ interface InteractiveBackTransition {
   animationDurations: number[];
   duration: number;
   progress: number;
+  navigationId: number;
+}
+
+interface FocusSnapshot {
+  /** Element focused when the transition started */
+  element: Element | null;
+  /** Whether that element was inside the leaving page at that moment */
+  inLeavingPage: boolean;
 }
 
 /**
@@ -62,7 +75,16 @@ export class TransitionController {
   private currentAnimations: Animation[] = [];
   private isAnimating = false;
   private interactiveBackTransition: InteractiveBackTransition | null = null;
+  /** Finished interactive animations kept on screen until the router renders the destination. */
+  private lingeringAnimations: Animation[] = [];
+  /** Incremented for every navigation so a superseded one does not clean up the newer transition. */
+  private navigationId = 0;
+  private activeTransitionElements = new Set<HTMLElement>();
+  /** Animations skipped by a superseded navigation whose hints the next completed navigation clears. */
+  private deferredHintAnimations: Animation[] = [];
   private lifecycleCallbacks: Map<string, TransitionLifecycle> = new Map();
+  /** Element that had focus when a page was left, restored when navigating back to it. */
+  private focusMemory = new WeakMap<HTMLElement, HTMLElement>();
 
   constructor(config: TransitionGlobalConfig = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
@@ -197,6 +219,8 @@ export class TransitionController {
     const duration = config.duration ?? (this.config.duration || getDefaultDuration(this.platform, direction));
 
     this.isAnimating = true;
+    const navigationId = ++this.navigationId;
+    this.activeTransitionElements = new Set([enteringState.element, leavingState.element]);
     enteringState.element.style.display = '';
     enteringState.element.style.visibility = 'visible';
 
@@ -224,6 +248,7 @@ export class TransitionController {
       animationDurations,
       duration,
       progress: 0,
+      navigationId,
     };
 
     return true;
@@ -260,25 +285,42 @@ export class TransitionController {
       return;
     }
 
+    const focusBefore = this.captureFocus(transition.leavingState);
+    const isCurrent = (): boolean => transition.navigationId === this.navigationId;
+
     try {
       await this.playInteractiveAnimationsTo(shouldComplete ? 1 : 0, releaseDuration);
 
-      if (shouldComplete && commitStack) {
+      if (!isCurrent()) {
+        // A navigation started while the swipe was settling and now owns these pages.
+        this.releaseSupersededTransition(transition.enteringState, undefined, transition.animations);
+      } else if (shouldComplete && commitStack) {
         this.pageStack.pop();
         this.updatePageVisibility(transition.enteringState, transition.leavingState);
         transition.enteringState.isActive = true;
         transition.leavingState.isActive = false;
-        cancelAnimations(transition.animations);
+        this.releaseAnimations(transition.animations);
+        this.releaseDeferredHints();
+        this.moveFocusAfterNavigation(transition.enteringState, transition.leavingState, 'back', focusBefore);
       } else if (!shouldComplete) {
         this.updatePageVisibility(transition.leavingState, transition.enteringState);
         transition.leavingState.isActive = true;
         transition.enteringState.isActive = false;
-        cancelAnimations(transition.animations);
+        this.releaseAnimations(transition.animations);
+        this.releaseDeferredHints();
+      } else {
+        // The router renders the destination next; keep the finished frame on screen until then.
+        this.lingeringAnimations.push(...transition.animations);
       }
     } finally {
-      this.interactiveBackTransition = null;
-      this.currentAnimations = [];
-      this.isAnimating = false;
+      if (this.interactiveBackTransition === transition) {
+        this.interactiveBackTransition = null;
+      }
+      if (isCurrent()) {
+        this.currentAnimations = [];
+        this.isAnimating = false;
+        this.activeTransitionElements.clear();
+      }
     }
   }
 
@@ -291,11 +333,18 @@ export class TransitionController {
       return;
     }
 
-    cancelAnimations(transition.animations);
-    this.updatePageVisibility(transition.leavingState, transition.enteringState);
     this.interactiveBackTransition = null;
+
+    if (transition.navigationId !== this.navigationId) {
+      this.releaseSupersededTransition(transition.enteringState, undefined, transition.animations);
+      return;
+    }
+
+    this.releaseAnimations(transition.animations);
+    this.updatePageVisibility(transition.leavingState, transition.enteringState);
     this.currentAnimations = [];
     this.isAnimating = false;
+    this.activeTransitionElements.clear();
   }
 
   /**
@@ -373,6 +422,7 @@ export class TransitionController {
   ): Promise<TransitionResult> {
     const startTime = performance.now();
     const direction = config.direction || 'forward';
+    const navigationId = ++this.navigationId;
 
     // Cancel any existing animations
     if (this.isAnimating) {
@@ -380,6 +430,10 @@ export class TransitionController {
     }
 
     this.isAnimating = true;
+    this.activeTransitionElements = new Set(
+      [enteringState.element, leavingState?.element].filter((element): element is HTMLElement => Boolean(element)),
+    );
+    const focusBefore = this.captureFocus(leavingState);
 
     const event: NavigationEvent = {
       direction,
@@ -404,8 +458,13 @@ export class TransitionController {
       const easing = this.resolveTransitionEasing(config.easing || this.config.easing, direction);
 
       // Check if we should use View Transitions API
+      // With "Reduce Motion", the Web Animations crossfade replaces the View Transitions slide.
+      const reduceMotion = direction !== 'none' && duration > 0 && this.shouldReduceMotion();
       const useViewTransitions =
-        config.useViewTransitions !== false && this.config.useViewTransitions && supportsViewTransitions();
+        !reduceMotion &&
+        config.useViewTransitions !== false &&
+        this.config.useViewTransitions &&
+        supportsViewTransitions();
 
       if (useViewTransitions) {
         this.prepareViewTransitionElements(enteringState, leavingState);
@@ -413,6 +472,7 @@ export class TransitionController {
         // Use View Transitions API
         await runViewTransition({
           direction,
+          ignoreReducedMotion: this.config.respectReducedMotion === false,
           update: () => {
             updateStack();
             this.updatePageVisibility(enteringState, leavingState);
@@ -435,15 +495,30 @@ export class TransitionController {
           isBack: direction === 'back',
         };
 
-        // Create main content animations
-        this.currentAnimations = createTransition(animOptions, this.platform);
+        // Create main content animations. With "Reduce Motion" enabled, crossfade instead of sliding.
+        const animations = reduceMotion
+          ? createReducedMotionTransition(animOptions)
+          : createTransition(animOptions, this.platform);
+        this.currentAnimations = animations;
 
         // Wait for animations
-        await waitForAnimations(this.currentAnimations);
+        await waitForAnimations(animations);
 
-        // Update visibility
-        this.updatePageVisibility(enteringState, leavingState);
-        cancelAnimations(this.currentAnimations);
+        if (navigationId === this.navigationId) {
+          // Update visibility
+          this.updatePageVisibility(enteringState, leavingState);
+          this.releaseAnimations(animations);
+        } else {
+          // A newer navigation interrupted this one. Only normalize our pages when the
+          // newer transition does not use them, so we never reset its in-flight styles.
+          this.releaseSupersededTransition(enteringState, leavingState, animations);
+        }
+      }
+
+      if (navigationId === this.navigationId) {
+        this.releaseLingeringAnimations();
+        this.releaseDeferredHints();
+        this.moveFocusAfterNavigation(enteringState, leavingState, direction, focusBefore);
       }
 
       // Call didEnter on entering page
@@ -469,9 +544,160 @@ export class TransitionController {
         error: error instanceof Error ? error : new Error(String(error)),
       };
     } finally {
-      this.isAnimating = false;
-      this.currentAnimations = [];
+      if (navigationId === this.navigationId) {
+        this.isAnimating = false;
+        this.currentAnimations = [];
+        this.activeTransitionElements.clear();
+      }
     }
+  }
+
+  private shouldReduceMotion(): boolean {
+    return this.config.respectReducedMotion !== false && prefersReducedMotion();
+  }
+
+  /**
+   * Cancel finished animations and drop the compositor hints they added.
+   */
+  private releaseAnimations(animations: Animation[]): void {
+    cancelAnimations(animations);
+    clearAnimationTargetStyles(animations);
+  }
+
+  private releaseLingeringAnimations(): void {
+    if (this.lingeringAnimations.length === 0) {
+      return;
+    }
+
+    const animations = this.lingeringAnimations;
+    this.lingeringAnimations = [];
+    this.releaseAnimations(animations);
+  }
+
+  private releaseSupersededTransition(
+    enteringState: PageState,
+    leavingState: PageState | undefined,
+    animations: Animation[],
+  ): void {
+    const activeElements = Array.from(this.activeTransitionElements);
+    const ownedAnimations: Animation[] = [];
+    for (const animation of animations) {
+      const target = (animation.effect as KeyframeEffect | null | undefined)?.target as HTMLElement | null | undefined;
+      const usedByNewerTransition =
+        target && activeElements.some((element) => element === target || element.contains?.(target));
+      if (usedByNewerTransition) {
+        // The newer transition may not animate this exact node (e.g. toolbar items on a root
+        // transition), so the next completed navigation removes its hints.
+        this.deferredHintAnimations.push(animation);
+      } else {
+        ownedAnimations.push(animation);
+      }
+    }
+    this.releaseAnimations(ownedAnimations);
+
+    for (const state of [enteringState, leavingState]) {
+      if (!state || this.activeTransitionElements.has(state.element)) continue;
+
+      if (state === enteringState && this.currentPage?.element === state.element) {
+        // Our entering page is still the visible page: make it interactive again.
+        state.element.style.display = '';
+        state.element.style.visibility = 'visible';
+        state.element.style.opacity = '1';
+        state.element.style.transform = 'none';
+        state.element.style.position = 'relative';
+      } else {
+        state.element.style.display = 'none';
+        state.element.style.visibility = 'hidden';
+        state.element.style.opacity = '1';
+        state.element.style.transform = 'none';
+      }
+      this.clearTransitionOnlyStyles(state.element);
+      this.clearPagePartTransitionStyles(state);
+    }
+  }
+
+  private releaseDeferredHints(): void {
+    if (this.deferredHintAnimations.length === 0) {
+      return;
+    }
+
+    const animations = this.deferredHintAnimations;
+    this.deferredHintAnimations = [];
+    clearAnimationTargetStyles(animations);
+  }
+
+  /**
+   * Remember which element had focus before a transition starts. Hiding the leaving
+   * page with display:none drops focus to <body>, so it has to be read up front.
+   */
+  private captureFocus(leavingState: PageState | undefined): FocusSnapshot {
+    if (!this.config.manageFocus || !leavingState) {
+      return { element: null, inLeavingPage: false };
+    }
+
+    const activeElement = leavingState.element.ownerDocument?.activeElement ?? null;
+    const inLeavingPage =
+      activeElement !== null &&
+      (activeElement === leavingState.element || Boolean(leavingState.element.contains?.(activeElement)));
+    if (activeElement && inLeavingPage && activeElement !== leavingState.element) {
+      this.focusMemory.set(leavingState.element, activeElement as HTMLElement);
+    }
+
+    // Decided now, before lifecycle callbacks can detach the focused element.
+    return { element: activeElement, inLeavingPage };
+  }
+
+  /**
+   * Keep focus inside the visible page after navigation so keyboard and screen-reader
+   * users are not left on a hidden element or on <body>.
+   */
+  private moveFocusAfterNavigation(
+    enteringState: PageState,
+    leavingState: PageState | undefined,
+    direction: TransitionDirection,
+    focusBefore: FocusSnapshot,
+  ): void {
+    if (!this.config.manageFocus || !leavingState) {
+      return;
+    }
+
+    const page = enteringState.element;
+    const doc = page.ownerDocument;
+    if (!doc) {
+      return;
+    }
+
+    const focusWasNowhere = focusBefore.element === null || focusBefore.element === doc.body;
+    if (!focusBefore.inLeavingPage && !focusWasNowhere) {
+      return;
+    }
+
+    // Respect focus that moved somewhere real during the transition: into the entering page
+    // (e.g. autofocus), or outside both pages (a persistent control or a dialog).
+    const currentFocus = doc.activeElement;
+    const currentFocusInLeavingPage =
+      currentFocus !== null &&
+      (currentFocus === leavingState.element || Boolean(leavingState.element.contains?.(currentFocus)));
+    if (currentFocus && currentFocus !== doc.body && !currentFocusInLeavingPage) {
+      return;
+    }
+
+    const remembered = direction === 'back' ? this.focusMemory.get(page) : undefined;
+    if (remembered?.isConnected && page.contains?.(remembered) && typeof remembered.focus === 'function') {
+      remembered.focus({ preventScroll: true });
+      if (doc.activeElement === remembered) {
+        return;
+      }
+    }
+
+    if (typeof page.focus !== 'function') {
+      return;
+    }
+
+    if (!page.hasAttribute?.('tabindex')) {
+      page.setAttribute?.('tabindex', '-1');
+    }
+    page.focus({ preventScroll: true });
   }
 
   /**
@@ -764,7 +990,8 @@ export class TransitionController {
   clear(): void {
     this.pageStack = [];
     this.lifecycleCallbacks.clear();
-    cancelAnimations(this.currentAnimations);
+    this.releaseAnimations(this.currentAnimations);
+    this.releaseLingeringAnimations();
     this.currentAnimations = [];
     this.isAnimating = false;
   }

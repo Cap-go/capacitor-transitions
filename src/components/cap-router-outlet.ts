@@ -898,10 +898,12 @@ export class CapRouterOutlet extends HTMLElement {
     const releaseDuration =
       missingDistance > 5 ? Math.min(missingDistance / releaseSpeed, this.swipeGestureMaximumReleaseDuration) : 0;
 
+    // Drop any step queued for the next frame and apply the release-time step instead: it is
+    // measured against the current width, so the rendered progress matches the distance the
+    // release animation settles over, even if the outlet was resized since the last move.
+    this.clearQueuedSwipeGestureStep();
     if (pointer.transitionStarted) {
-      this.flushQueuedSwipeGestureStep();
-    } else {
-      this.clearQueuedSwipeGestureStep();
+      this.controller.stepInteractiveBack(step);
     }
 
     this.releaseSwipeGesturePointer(event.pointerId);

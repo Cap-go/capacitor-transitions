@@ -363,6 +363,31 @@ describe('swipe-back release', () => {
     vi.restoreAllMocks();
   });
 
+  it('syncs the rendered progress to the resized width before settling the release', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(2000);
+    const outlet = (await createOutlet()) as Awaited<ReturnType<typeof createOutlet>> & {
+      controller: { stack: unknown[]; stepInteractiveBack: ReturnType<typeof vi.fn> };
+      getBoundingClientRect: () => { width: number };
+    };
+    // Dragged 200px on an 800px inner screen (progress 0.25), then folded to a 400px cover screen.
+    outlet.getBoundingClientRect = () => ({ width: 400 });
+    outlet.swipeGesturePointer = {
+      ...pointerState([
+        { x: 0, time: 0 },
+        { x: 200, time: 1000 },
+      ]),
+      width: 800,
+    };
+
+    outlet.handleSwipeGesturePointerEnd({ pointerId: 1, clientX: 200, clientY: 0 } as PointerEvent);
+
+    // The page is moved to the finger's position on the resized outlet before the release animation.
+    expect(outlet.controller.stepInteractiveBack).toHaveBeenCalledWith(0.5);
+    const [, releaseDuration] = outlet.finishSwipeGestureBack.mock.calls[0];
+    expect(releaseDuration).toBeGreaterThan(0);
+    vi.restoreAllMocks();
+  });
+
   it('passes the release duration to the controller when a swipe is cancelled', async () => {
     const outlet = (await createOutlet()) as unknown as {
       controller: { stack: unknown[]; endInteractiveBack: ReturnType<typeof vi.fn> };

@@ -5,25 +5,69 @@
   box-sizing: border-box;
 }
 
-html, body, #root {
+:root {
+  color-scheme: light dark;
+  --app-bg: #f5f5f7;
+  --app-fg: #1d1d1f;
+  --muted: #6e6e73;
+  --card-bg: #ffffff;
+  --card-pressed: #f0f0f0;
+  --bar-bg: rgba(255, 255, 255, 0.9);
+  --separator: rgba(0, 0, 0, 0.1);
+  --chevron: #c7c7cc;
+  --tab: #8e8e93;
+  --accent: #007aff;
+
+  /* Device safe areas (notch, Dynamic Island, punch-hole and fold cover cameras, home indicator). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Keep text readable on wide screens such as an unfolded foldable or a tablet. */
+  --content-max-width: 720px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --app-bg: #000000;
+    --app-fg: #f5f5f7;
+    --muted: #a1a1a6;
+    --card-bg: #1c1c1e;
+    --card-pressed: #2c2c2e;
+    --bar-bg: rgba(28, 28, 30, 0.9);
+    --separator: rgba(255, 255, 255, 0.12);
+    --chevron: #636366;
+    --tab: #98989d;
+    --accent: #0a84ff;
+  }
+}
+
+html,
+body,
+#root {
   height: 100%;
   width: 100%;
+  overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  background: #f5f5f7;
+  background: var(--app-bg);
+  color: var(--app-fg);
 }
 
 cap-page {
-  --cap-page-background: #f5f5f7;
+  --cap-page-background: var(--app-bg);
+  --cap-page-color: var(--app-fg);
 }
 
 /* Toolbar styles */
 .toolbar {
+  position: relative;
   display: flex;
   align-items: center;
-  padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.9);
+  padding: 12px max(16px, var(--safe-right)) 12px max(16px, var(--safe-left));
+  background: var(--bar-bg);
   backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid var(--separator);
   min-height: 56px;
 }
 
@@ -31,43 +75,51 @@ cap-page {
   font-size: 17px;
   font-weight: 600;
   flex: 1;
+  min-width: 0;
+  padding: 0 72px;
   text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .back-button {
   background: none;
   border: none;
-  color: #007aff;
+  color: var(--accent);
   font-size: 17px;
   padding: 8px;
   cursor: pointer;
   position: absolute;
-  left: 8px;
+  left: max(8px, var(--safe-left));
   z-index: 1;
 }
 
 /* Content styles */
 .page-content {
-  padding: 20px;
+  width: 100%;
+  max-width: calc(var(--content-max-width) + var(--safe-left) + var(--safe-right));
+  margin: 0 auto;
+  padding: 20px max(20px, var(--safe-right)) max(20px, var(--safe-bottom)) max(20px, var(--safe-left));
 }
 
 .page-content h2 {
   font-size: 28px;
   font-weight: 700;
   margin-bottom: 12px;
-  color: #1d1d1f;
+  color: var(--app-fg);
 }
 
 .page-content p {
   font-size: 15px;
-  color: #6e6e73;
+  color: var(--muted);
   line-height: 1.5;
   margin-bottom: 16px;
 }
 
 /* List styles */
 .list {
-  background: white;
+  background: var(--card-bg);
   border-radius: 12px;
   overflow: hidden;
   margin-top: 20px;
@@ -78,13 +130,14 @@ cap-page {
   justify-content: space-between;
   align-items: center;
   padding: 16px;
-  background: white;
+  background: var(--card-bg);
+  color: var(--accent);
   border: none;
   width: 100%;
   text-align: left;
   font-size: 17px;
   cursor: pointer;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid var(--separator);
 }
 
 .list-item:last-child {
@@ -92,17 +145,17 @@ cap-page {
 }
 
 .list-item:active {
-  background: #f0f0f0;
+  background: var(--card-pressed);
 }
 
 .chevron {
-  color: #c7c7cc;
+  color: var(--chevron);
   font-size: 20px;
 }
 
 /* Button styles */
 .primary-button {
-  background: #007aff;
+  background: var(--accent);
   color: white;
   border: none;
   padding: 14px 24px;
@@ -111,6 +164,7 @@ cap-page {
   font-weight: 600;
   cursor: pointer;
   width: 100%;
+  max-width: 420px;
   margin-top: 20px;
 }
 
@@ -121,32 +175,33 @@ cap-page {
 /* Tab bar styles */
 .tab-bar {
   display: flex;
-  background: rgba(255, 255, 255, 0.9);
+  justify-content: center;
+  background: var(--bar-bg);
   backdrop-filter: blur(10px);
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
-  padding: 8px 0;
-  padding-bottom: env(safe-area-inset-bottom, 8px);
+  border-top: 1px solid var(--separator);
+  padding: 8px var(--safe-right) max(8px, var(--safe-bottom)) var(--safe-left);
 }
 
 .tab {
   flex: 1;
+  max-width: 200px;
   background: none;
   border: none;
   padding: 8px;
   font-size: 11px;
-  color: #8e8e93;
+  color: var(--tab);
   cursor: pointer;
 }
 
 .tab.active {
-  color: #007aff;
+  color: var(--accent);
 }
 
 /* Scroll demo */
 .scroll-demo {
   margin-top: 30px;
   padding: 20px;
-  background: white;
+  background: var(--card-bg);
   border-radius: 12px;
 }
 
@@ -157,14 +212,11 @@ cap-page {
 
 .scroll-demo p {
   padding: 12px 0;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid var(--separator);
 }
 
-/* Safe areas */
+/* Safe areas: the header clears the status bar; the tab bar pads itself for the home indicator. */
 cap-header {
-  padding-top: env(safe-area-inset-top, 0);
-}
-
-cap-footer {
-  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-top: var(--safe-top);
+  background: var(--bar-bg);
 }

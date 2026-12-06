@@ -40,6 +40,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Features
 
+- **Foldable ready**: tested on iPhone Duo and Pixel 9 Pro Fold. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Framework Agnostic** - Works with React, Vue, Angular, Svelte, Solid, and any other framework
 - **iOS & Android Animations** - Platform-appropriate transitions out of the box
 - **Web Animations API** - Smooth, GPU-accelerated animations
@@ -67,6 +68,13 @@ The library is web only (custom elements plus framework bindings), so it has no 
 - Install the 9.x line: `npm install @capgo/capacitor-transitions@^9` (prereleases use the `beta` dist-tag).
 - No component, attribute or helper API changes are needed. The package ships the same ESM and CommonJS builds as 8.x.
 - iOS apps built with the latest Xcode SDK must use the UIScene life cycle that the Capacitor 9 template generates (the demo app uses the SwiftUI entry point). Android apps move to compileSdk/targetSdk 37 and minSdk 26.
+
+## Foldables, tablets and split screen
+
+After a fold, unfold or window resize, the current route is kept. The iOS-style slide animates with percentage transforms, so it always spans the outlet's current width; the Android-style transition moves the page by a fixed 40px, which does not depend on the width. The swipe-back gesture reads the outlet's current width on each pointer event.
+
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables**: tested on a Pixel 9 Pro Fold emulator (Android 16) folded, unfolded and through a live fold. The current route is kept across the fold.
 
 ## Installation
 

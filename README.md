@@ -40,7 +40,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Features
 
-- **Foldable ready**: tested on iPhone Duo folded, unfolded and while folding. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
+- **Foldable ready**: tested on iPhone Duo and Pixel 9 Pro Fold. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Framework Agnostic** - Works with React, Vue, Angular, Svelte, Solid, and any other framework
 - **iOS & Android Animations** - Platform-appropriate transitions out of the box
 - **Web Animations API** - Smooth, GPU-accelerated animations
@@ -71,10 +71,10 @@ The library is web only (custom elements plus framework bindings), so it has no 
 
 ## Foldables, tablets and split screen
 
-The swipe-back gesture and page transitions use the current width after a fold, unfold or window resize.
+The swipe-back gesture and page transitions use the current width after a fold, unfold or window resize, and the current route is kept.
 
-- **iPhone Duo**: tested on the folded cover screen, the unfolded inner screen, and while folding and unfolding live.
-- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: Transitions follow the live window size.
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables**: tested on a Pixel 9 Pro Fold emulator (Android 16) folded, unfolded and through a live fold. The current route is kept across the fold.
 
 ## Installation
 

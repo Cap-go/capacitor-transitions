@@ -71,7 +71,7 @@ The library is web only (custom elements plus framework bindings), so it has no 
 
 ## Foldables, tablets and split screen
 
-The swipe-back gesture and page transitions use the outlet's current width, read on each pointer event, after a fold, unfold or window resize, and the current route is kept.
+After a fold, unfold or window resize, the current route is kept. Page transitions animate with percentage transforms, so they always span the outlet's current width, and the swipe-back gesture reads the outlet's current width on each pointer event.
 
 - **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
 - **Android foldables**: tested on a Pixel 9 Pro Fold emulator (Android 16) folded, unfolded and through a live fold. The current route is kept across the fold.

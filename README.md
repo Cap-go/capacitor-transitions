@@ -728,3 +728,14 @@ npx @capgo/cli@latest bundle upload app.capgo.capacitor.transitions --channel de
 ## License
 
 MIT
+
+<!-- capgo-related-plugins:start -->
+## Related Capgo Plugins
+
+### Related & complementary Capgo plugins
+
+- [`@capgo/capacitor-edge-to-edge`](https://github.com/Cap-go/capacitor-edge-to-edge) ([docs](https://capgo.app/docs/plugins/edge-to-edge/)) — Lightweight framework-agnostic iOS-style page transitions and edge swipe-back in web CSS/JS. Narrow web-only transition alternative if you don't need the native navbar/tabbar shell from `capacitor-native-navigation`.
+- [`@capgo/capacitor-native-navigation`](https://github.com/Cap-go/capacitor-native-navigation) ([docs](https://capgo.app/docs/plugins/native-navigation/)) — `capacitor-transitions` provides lightweight web iOS-style page transitions & edge swipe-back without the native navbar/tabbar shell from `capacitor-native-navigation`.
+- [`@capgo/capacitor-sheets`](https://github.com/Cap-go/capacitor-sheets) ([docs](https://capgo.app/docs/plugins/sheets/)) — Framework-agnostic Capacitor UI primitives: combine page transitions (`capacitor-transitions`) with swipeable sheets & drawers (`capacitor-sheets`).
+
+<!-- capgo-related-plugins:end -->

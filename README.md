@@ -1,5 +1,7 @@
 # Capacitor Page Transitions Plugin: iOS-Style Navigation for Any Framework
 
+<a id="capgocapacitor-transitions"></a>
+
 Framework-agnostic page transitions for Capacitor apps. iOS-style navigation without opinions.
 
 `@capgo/capacitor-transitions` is a page transition library for Capacitor apps on iOS, Android and Web. It is web code (custom elements with React, Vue, Svelte and Solid bindings, also usable from Angular) with no native plugin, so it works in plain Capacitor apps and gives Ionic-style transitions and iOS swipe back without the Ionic UI framework.

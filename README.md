@@ -40,7 +40,11 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Capacitor page transitions demo
 
-<img src="./docs/demo.webp" alt="Capacitor page transitions demo on iPhone: an app moving between pages with iOS-style transitions" width="300" />
+<img
+  src="./docs/demo.webp"
+  alt="Capacitor page transitions demo on iPhone: an app moving between pages with iOS-style transitions"
+  width="300"
+/>
 
 ## Features
 
@@ -744,6 +748,7 @@ npx @capgo/cli@latest bundle upload app.capgo.capacitor.transitions --channel de
 MIT
 
 <!-- capgo-related-plugins:start -->
+
 ## Related Capgo Plugins
 
 ### Related & complementary Capgo plugins

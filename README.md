@@ -1,4 +1,10 @@
-# @capgo/capacitor-transitions
+# Capacitor Page Transitions Plugin: iOS-Style Navigation for Any Framework
+
+<a id="capgocapacitor-transitions"></a>
+
+Framework-agnostic page transitions for Capacitor apps. iOS-style navigation without opinions.
+
+`@capgo/capacitor-transitions` is a page transition library for Capacitor apps on iOS, Android and Web. It is web code (custom elements with React, Vue, Svelte and Solid bindings, also usable from Angular) with no native plugin, so it works in plain Capacitor apps and gives Ionic-style transitions and iOS swipe back without the Ionic UI framework.
 
 <a href="https://capgo.app/?ref=plugin_transitions">
   <img
@@ -15,12 +21,10 @@
   <h2>
     <a href="https://capgo.app/register/?ref=plugin_transitions">➡️ Get started for free</a>
   </h2>
-  <p>14-day unlimited free trial. No credit card required</p>
+  <p>14-day free trial</p>
 </div>
 
 > 🤖 **Building with an AI coding agent?** Install [Capgo skills](https://capgo.app/skills/?ref=plugin_transitions) so Claude Code, Codex, Cursor, Copilot, or Gemini CLI know how to install and use `@capgo/capacitor-transitions` in your Capacitor app: `npx skills add Cap-go/capgo-skills`. Then ask your agent: _"Add @capgo/capacitor-transitions to my Capacitor app and wire it up."_ [Agent setup guides](https://capgo.app/agents/?ref=plugin_transitions) · [Hosted MCP](https://capgo.app/docs/ai/mcp/?ref=plugin_transitions)
-
-Framework-agnostic page transitions for Capacitor apps. iOS-style navigation without opinions.
 
 ## Built and maintained with AI
 
@@ -34,9 +38,15 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 [Learn more about how we build with AI](https://capgo.app/docs/plugins/ai-engineering/)
 
-## Demo
+<a id="demo"></a>
 
-<img src="./docs/demo.webp" alt="Demo of capacitor-transitions in action" width="300" />
+## Capacitor page transitions demo
+
+<img
+  src="./docs/demo.webp"
+  alt="Capacitor page transitions demo on iPhone: an app moving between pages with iOS-style transitions"
+  width="300"
+/>
 
 ## Features
 
@@ -53,7 +63,13 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 - **Reduced Motion** - Slides become a short crossfade when the user enables "Reduce Motion"
 - **Focus Management** - Focus moves into the new page and returns to the triggering control on back
 
-## Compatibility
+## Documentation
+
+Read the full [Capacitor Transitions plugin documentation](https://capgo.app/docs/plugins/transitions/) on the Capgo docs, or start with the [Capacitor Transitions getting started guide](https://capgo.app/docs/plugins/transitions/getting-started/).
+
+<a id="compatibility"></a>
+
+## Capacitor version compatibility
 
 | Plugin version | Capacitor version |
 | -------------- | ----------------- |
@@ -76,7 +92,9 @@ After a fold, unfold or window resize, the current route is kept. The iOS-style 
 - **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
 - **Android foldables**: tested on a Pixel 9 Pro Fold emulator (Android 16) folded, unfolded and through a live fold. The current route is kept across the fold.
 
-## Installation
+<a id="installation"></a>
+
+## Install the Capacitor Transitions plugin
 
 You can use our AI-Assisted Setup to install the plugin. Add the Capgo skills to your AI tool using the following command:
 
@@ -469,7 +487,9 @@ async function finishOnboarding() {
 
 Do not render the native top bar again as a moving `<cap-header>`. Native Navigation keeps the bar native; this package animates the web page body.
 
-## API Reference
+<a id="api-reference"></a>
+
+## Capacitor Transitions API reference
 
 ### Components
 
@@ -730,6 +750,7 @@ npx @capgo/cli@latest bundle upload app.capgo.capacitor.transitions --channel de
 MIT
 
 <!-- capgo-related-plugins:start -->
+
 ## Related Capgo Plugins
 
 ### Related & complementary Capgo plugins

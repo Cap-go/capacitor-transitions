@@ -730,6 +730,7 @@ npx @capgo/cli@latest bundle upload app.capgo.capacitor.transitions --channel de
 MIT
 
 <!-- capgo-related-plugins:start -->
+
 ## Related Capgo Plugins
 
 ### Related & complementary Capgo plugins
